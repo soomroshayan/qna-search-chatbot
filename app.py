@@ -1,3 +1,4 @@
+import uuid
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -14,6 +15,9 @@ tools = [search.run]
 if "memory" not in st.session_state:
     st.session_state.memory = MemorySaver()
     st.session_state.history = []
+
+if "thread_id" not in st.session_state:
+    st.session_state.thread_id = str(uuid.uuid4())
 
 agent = create_agent(
     model=llm,
@@ -32,27 +36,24 @@ for message in st.session_state.history:
 query = st.chat_input("Ask AnyThing!")
 if query:
     st.chat_message("user").markdown(query)
-    st.session_state.history.append({"role":"user", "content":query})
-
+    st.session_state.history.append({"role": "user", "content": query})
 
     res = agent.stream(
-        {"messages":[{"role":"user", "content":query}]},
-        {"configurable":{"thread_id":"Shayan"}},
+        {"messages": [{"role": "user", "content": query}]},
+        {"configurable": {"thread_id": st.session_state.thread_id}},
         stream_mode="messages"
     )
-
 
     ai_container = st.chat_message("ai")
     with ai_container:
         space = st.empty()
-
         message = ""
 
         for chunk in res:
-            message = message + chunk[0].content
-            space.write(message)
+            token = chunk[0]
+            # Sirf AI/assistant tokens ko stream karein (tool outputs ya empty chunks skip)
+            if getattr(token, "content", None) and getattr(token, "type", "") != "tool":
+                message += token.content
+                space.write(message)
 
-    # answer = res["messages"][-1].content
-    # st.chat_message("ai").markdown(answer)
-
-    st.session_state.history.append({"role":"ai", "content":message})
+    st.session_state.history.append({"role": "ai", "content": message})
